@@ -6,47 +6,37 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import streamlit as st
-from tensorflow.keras.models import load_model
 
 
 FOLDER = Path(__file__).resolve().parent
 LABELS = {
     "WALKING": "Ходьба",
-    "WALKING_UPSTAIRS": "Піднімання сходами",
-    "WALKING_DOWNSTAIRS": "Спускання сходами",
-    "SITTING": "Сидіння",
-    "STANDING": "Стояння",
-    "LAYING": "Лежання",
+    "WALKING_UPSTAIRS": "Підйом сходами",
+    "WALKING_DOWNSTAIRS": "Спуск сходами",
+    "SITTING": "Положення сидячи",
+    "STANDING": "Положення стоячи",
+    "LAYING": "Положення лежачи",
 }
 
-st.set_page_config(page_title="Розпізнавання активності", page_icon="🚶",
-                   layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(
+    page_title="Розпізнавання активності людини",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
 st.markdown("""
 <style>
-.block-container {max-width: 1320px; padding-top: 2rem; padding-bottom: 2rem;}
-.har-brand {font-size: 22px; font-weight: 750; letter-spacing: -.6px;}
-.har-brand span {color: #8daeff;}
-.har-kicker {font-size: 11px; letter-spacing: 2px; color: #a8bff4; font-weight: 700; margin-bottom: 12px;}
-.har-hero {padding: 30px 34px; border: 1px solid #30405c; border-radius: 18px;
- background: linear-gradient(115deg, #152238, #101722); margin-bottom: 20px; color: #edf2fc;}
-.har-hero h1 {font-size: clamp(27px, 3vw, 42px); line-height: 1.12; letter-spacing: -1.2px;
- color: #edf2fc; padding: 0; margin: 0 0 14px; max-width: 780px;}
-.har-hero p {color: #b5c2d8; max-width: 700px; font-size: 15px; line-height: 1.65; margin: 0;}
-.har-tag {display: inline-block; border: 1px solid #3b4e70; border-radius: 20px;
- font-size: 11px; padding: 5px 10px; margin: 19px 6px 0 0; color: #c4d4f6;}
-.har-step {display:flex; align-items:center; gap:12px; padding: 9px 0;}
-.har-step b {display:grid; place-items:center; width:29px; height:29px; border-radius:9px;
- background:#1f3050; color:#a9c4ff; font-size:12px; flex-shrink:0;}
-.har-step span {font-size:14px; line-height:1.5;}
-.har-empty {padding: 34px 22px; text-align:center; border:1px dashed #3b4b64;
- border-radius:14px; margin:10px 0; color:#b2bfd4; background:#101824;}
-.har-empty strong {display:block; color:#edf2fc; font-size:18px; margin-bottom:9px;}
-.har-empty p {font-size:14px; margin:0; line-height:1.65;}
-.har-label {font-size:11px; letter-spacing:1.2px; opacity:.65; margin:20px 0 8px;}
-.st-key-upload_panel, .st-key-help_panel, .st-key-results_panel {border-radius:16px;}
-.st-key-recognize button {min-height:48px; font-weight:650; border-radius:10px;}
+.block-container {max-width: 1120px; padding-top: 2.5rem; padding-bottom: 2rem;}
+h1 {font-size: 1.9rem !important; font-weight: 600 !important; letter-spacing: -.025em;}
+h2 {font-size: 1.25rem !important; font-weight: 600 !important;}
+h3 {font-size: 1.05rem !important; font-weight: 600 !important;}
+[data-testid="stMetricValue"] {font-size: 1.5rem;}
+[data-testid="stMetricLabel"] {font-size: .85rem;}
+[data-testid="stBaseButton-primary"] {background-color: #475569; border-color: #475569; color: white;}
+[data-testid="stBaseButton-primary"]:hover {background-color: #334155; border-color: #334155; color: white;}
+[data-testid="stBaseButton-primary"]:disabled {opacity: .45;}
 @media (max-width: 700px) {
- .har-hero {padding:24px 20px;} .block-container {padding-top:1rem;}
+ .block-container {padding-top: 1.5rem;}
+ h1 {font-size: 1.5rem !important;}
 }
 </style>
 """, unsafe_allow_html=True)
@@ -55,6 +45,8 @@ st.markdown("""
 @st.cache_resource(show_spinner=False)
 def get_model(path, modified_time):
     # The timestamp invalidates the cached model when its file is replaced.
+    from tensorflow.keras.models import load_model
+
     return load_model(path, compile=False)
 
 
@@ -77,64 +69,38 @@ if info_path.exists():
         settings_error = str(error)
 ready = model_path.is_file() and info is not None
 
-with st.sidebar:
-    st.markdown('<div class="har-brand">HAR<span> / </span>Аналіз руху</div>', unsafe_allow_html=True)
-    st.caption("Розпізнавання активності людини")
-    st.divider()
-    st.markdown("**Робочий простір**")
-    st.markdown("Аналіз CSV-файла")
-    st.markdown('<div class="har-label">СТАН СИСТЕМИ</div>', unsafe_allow_html=True)
-    if ready:
-        st.info("Файли моделі підключено")
-        st.caption("Модель завантажиться під час першого розпізнавання.")
-    else:
-        st.warning("Модель потребує налаштування")
-    st.markdown('<div class="har-label">ВИДИ АКТИВНОСТІ</div>', unsafe_allow_html=True)
-    for number, label in enumerate(LABELS.values(), 1):
-        st.markdown(f"`0{number}`  {label}")
-    st.divider()
-    st.caption("Працює з готовими ознаками UCI HAR. Записи x/y/z зі смартфона потребують попереднього перетворення.")
-
-st.markdown("""
-<div class="har-hero">
- <div class="har-kicker">АНАЛІЗ ФІЗИЧНОЇ АКТИВНОСТІ</div>
- <h1>Від даних — до розпізнаного руху</h1>
- <p>Завантажте CSV із підготовленими ознаками. Модель визначить активність
- для кожного запису, а ви зможете переглянути та зберегти результати.</p>
- <span class="har-tag">6 видів активності</span>
- <span class="har-tag">Згорткова нейронна мережа</span>
- <span class="har-tag">Експорт у CSV</span>
-</div>
-""", unsafe_allow_html=True)
+st.title("Розпізнавання активності людини")
+st.write("Визначення рухової активності та положення тіла за підготовленими даними датчиків.")
+st.caption("Завантажте CSV, перевірте дані та запустіть розпізнавання.")
 
 if settings_error:
     st.error(f"Не вдалося прочитати model_info.json: {settings_error}")
 elif not ready:
-    st.warning("Додайте model.h5 і model_info.json поруч із app.py. Обидва файли потрібно отримати з одного навчання моделі.")
+    st.warning("Для розпізнавання потрібні model.h5 і model_info.json поруч із app.py. Використайте файли з одного навчання моделі.")
 
-upload_column, help_column = st.columns([1.65, 1], gap="large")
-with upload_column:
-    with st.container(border=True, key="upload_panel"):
-        st.subheader("01 / Завантаження даних")
-        st.caption("Оберіть файл для аналізу. Максимальний розмір — 30 МБ.")
-        uploaded = st.file_uploader("Оберіть CSV-файл", type=["csv"], key="csv_upload",
-                                    help="Наприклад, test.csv з навчального набору UCI HAR.")
-        st.caption("561 числова ознака · заголовки колонок обов’язкові")
-with help_column:
-    with st.container(border=True, key="help_panel"):
-        st.subheader("Як це працює")
-        st.markdown("""
-        <div class="har-step"><b>1</b><span>Завантажте файл і перевірте дані</span></div>
-        <div class="har-step"><b>2</b><span>Натисніть «Розпізнати активність»</span></div>
-        <div class="har-step"><b>3</b><span>Перегляньте прогноз і збережіть CSV</span></div>
-        """, unsafe_allow_html=True)
+with st.expander("Формат даних і класи розпізнавання"):
+    requirements, classes_column = st.columns([1.2, 1], gap="large")
+    with requirements:
+        st.markdown("**Вимоги до CSV**")
+        st.write("Один рядок — один запис із 561 числовою ознакою UCI HAR. Заголовки обов’язкові; назви ознак мають відповідати навчанню моделі. Порядок колонок може відрізнятися.")
+        st.write("Пропуски та нескінченні значення не допускаються. Колонки Activity та subject необов’язкові. Максимальний розмір файла — 30 МБ.")
+        st.caption("Сирі записи x/y/z із Sensor Logger або phyphox потребують попереднього обчислення ознак. Цей застосунок не виконує таке перетворення.")
+        if info is not None:
+            st.caption("Приклади назв ознак: " + ", ".join(info["columns"][:5]))
+    with classes_column:
+        st.markdown("**Рухова активність**")
+        st.write("Ходьба · Підйом сходами · Спуск сходами")
+        st.markdown("**Положення тіла**")
+        st.write("Положення сидячи · Положення стоячи · Положення лежачи")
+        st.caption("Модель обирає один із шести класів для кожного запису.")
 
-with st.expander("Який CSV підходить для аналізу?"):
-    st.write("Потрібні ті самі 561 ознака, що використовувалися під час навчання: один рядок заголовків і числові значення без пропусків. Порядок колонок може відрізнятися.")
-    st.write("Колонки Activity та subject необов’язкові. Якщо Activity є, початкові мітки будуть показані поруч із прогнозом. Сирі записи Sensor Logger та phyphox ця версія не перетворює.")
-    if info is not None:
-        st.caption("Перші п’ять очікуваних колонок:")
-        st.code(", ".join(info["columns"][:5]), language=None)
+st.divider()
+st.header("Вхідні дані")
+uploaded = st.file_uploader(
+    "CSV-файл із підготовленими ознаками",
+    type=["csv"], key="csv_upload",
+    help="Наприклад, test.csv з навчального набору UCI HAR; до 30 МБ.",
+)
 
 data = None
 values = None
@@ -153,10 +119,10 @@ if uploaded is not None:
         if saved and saved[0] != signature:
             st.session_state.pop("prediction", None)
         a, b, c = st.columns(3)
-        a.metric("Записів у файлі", f"{len(data):,}".replace(",", " "), border=True)
-        b.metric("Колонок", len(data.columns), border=True)
-        c.metric("Початкові мітки", "Є" if "Activity" in data else "Немає", border=True)
-        with st.expander("Переглянути вхідні дані · перші 20 записів", expanded=True):
+        a.metric("Записів у файлі", f"{len(data):,}".replace(",", " "), border=False)
+        b.metric("Колонок", len(data.columns), border=False)
+        c.metric("Еталонні класи в CSV", "Є" if "Activity" in data else "Немає", border=False)
+        with st.expander("Переглянути вхідні дані · перші 20 записів", expanded=False):
             st.dataframe(data.head(20), hide_index=True, width="stretch")
         if ready:
             features = data.drop(columns=["Activity", "subject"], errors="ignore")
@@ -176,7 +142,7 @@ if uploaded is not None:
                     values = None
                     st.error("У даних є пропуски або нескінченні значення. Виправте їх і завантажте файл повторно.")
                 else:
-                    st.success("Перевірку пройдено. Дані готові до розпізнавання.")
+                    st.caption("Перевірка пройдена: усі потрібні ознаки наявні, значення числові та без пропусків.")
     except Exception as error:
         values = None
         st.session_state.pop("prediction", None)
@@ -207,40 +173,68 @@ if predict and can_predict:
                 raise ValueError("Модель повернула некоректні значення. Перевірте вхідні дані.")
             predictions = [info["classes"][i] for i in probabilities.argmax(axis=1)]
             result = pd.DataFrame({"Рядок": np.arange(1, len(data) + 1),
-                                   "Прогноз": predictions,
-                                   "Активність": [LABELS[name] for name in predictions],
+                                   "Код класу": predictions,
+                                   "Результат розпізнавання": [LABELS[name] for name in predictions],
                                    "Оцінка моделі": probabilities.max(axis=1)})
             if "Activity" in data:
-                result.insert(1, "Activity з CSV", data["Activity"].to_numpy())
+                result.insert(1, "Клас із CSV", data["Activity"].map(lambda value: LABELS.get(value, value)).to_numpy())
             st.session_state["prediction"] = (signature, result)
     except Exception as error:
         st.error(f"Не вдалося виконати розпізнавання: {error}")
 
 st.divider()
-with st.container(key="results_panel"):
-    st.subheader("02 / Результати аналізу")
-    saved = st.session_state.get("prediction")
-    if can_predict and saved and saved[0] == signature:
-        result = saved[1]
-        counts = result["Активність"].value_counts()
-        a, b, c = st.columns(3)
-        a.metric("Оброблено записів", len(result), border=True)
-        b.metric("Виявлено видів активності", len(counts), border=True)
-        c.metric("Найчастіша активність", counts.index[0], border=True)
-        table_column, chart_column = st.columns([1.5, 1], gap="large")
-        with table_column:
-            st.markdown("**Прогноз для кожного запису**")
-            st.dataframe(result, hide_index=True, width="stretch",
-                         column_config={"Оцінка моделі": st.column_config.NumberColumn(format="%.3f")})
-        with chart_column:
-            st.markdown("**Розподіл активностей**")
-            chart = counts.rename_axis("Активність").reset_index(name="Кількість записів")
-            st.bar_chart(chart, x="Активність", y="Кількість записів", horizontal=True, color="#6996ff", height=300)
-        st.caption("Оцінка моделі — значення Softmax від 0 до 1. Вона не є гарантією правильності прогнозу.")
-        st.download_button("Завантажити результати · CSV", result.to_csv(index=False).encode("utf-8-sig"),
-                           file_name="result.csv", mime="text/csv", width="content")
-    else:
-        st.markdown("""<div class="har-empty"><strong>Тут з’явиться результат розпізнавання</strong>
-        <p>Після аналізу ви побачите таблицю прогнозів, розподіл активностей<br>
-        і кнопку завантаження результатів.</p></div>""", unsafe_allow_html=True)
-st.caption("Розпізнавання активності людини · UCI HAR · CNN")
+st.header("Результати розпізнавання")
+saved = st.session_state.get("prediction")
+if can_predict and saved and saved[0] == signature:
+    result = saved[1]
+    counts = result["Результат розпізнавання"].value_counts()
+    a, b = st.columns(2)
+    a.metric("Оброблено записів", f"{len(result):,}".replace(",", " "))
+    b.metric("Виявлено класів", len(counts))
+    most_common = counts[counts == counts.max()]
+    st.write("**Найчастіший результат:** " + ", ".join(most_common.index))
+    share_label = "Частка класу" if len(most_common) == 1 else "Частка кожного з цих класів"
+    st.caption(
+        f"{share_label}: {counts.max() / len(result):.1%} "
+        f"({counts.max()} із {len(result)} записів)."
+    )
+
+    table_tab, distribution_tab = st.tabs(["Результати за записами", "Розподіл класів"])
+    with table_tab:
+        st.dataframe(
+            result.drop(columns=["Код класу"]), hide_index=True, width="stretch",
+            column_config={
+                "Оцінка моделі": st.column_config.NumberColumn(
+                    "Оцінка моделі (0–1)", format="%.3f",
+                    help="Значення Softmax для обраного класу; не є виміряною точністю.",
+                ),
+            },
+        )
+        st.caption("Рядок — номер запису після заголовка CSV. Оцінка моделі — значення Softmax від 0 до 1, а не виміряна точність прогнозу.")
+        if "Клас із CSV" in result:
+            st.caption("Клас із CSV — початкова мітка з завантаженого файла, наведена для порівняння.")
+    with distribution_tab:
+        # Keep all six classes visible, including classes with zero predictions.
+        distribution = (
+            counts.reindex(list(LABELS.values()), fill_value=0)
+            .rename_axis("Клас").reset_index(name="Кількість записів")
+        )
+        distribution["Частка (%)"] = distribution["Кількість записів"] / len(result) * 100
+        st.bar_chart(
+            distribution, x="Клас", y="Кількість записів",
+            horizontal=True, color="#64748b", height=320,
+        )
+        st.dataframe(
+            distribution, hide_index=True, width="stretch",
+            column_config={"Частка (%)": st.column_config.NumberColumn(format="%.1f")},
+        )
+        st.caption("Розподіл показує кількість записів кожного класу, а не тривалість активності.")
+
+    st.download_button(
+        "Завантажити результати CSV",
+        result.to_csv(index=False).encode("utf-8-sig"),
+        file_name="result.csv", mime="text/csv",
+    )
+    st.caption("CSV містить українські назви результатів, оцінки моделі та початкові коди класів.")
+else:
+    st.caption("Результатів ще немає. Завантажте сумісний файл і натисніть «Розпізнати активність».")
